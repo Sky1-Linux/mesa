@@ -186,6 +186,17 @@ cmd_dispatch(struct panvk_cmd_buffer *cmdbuf, struct panvk_dispatch_info *info)
 
    struct cs_builder *b = panvk_get_cs_builder(cmdbuf, PANVK_SUBQUEUE_COMPUTE);
 
+   /* Workaround: WLS dispatches must not overlap with any prior dispatch on
+    * the shader cores. On Mali-G720 (and likely other Valhall GPUs), if a
+    * WLS-using dispatch is pipelined while a previous dispatch is still
+    * executing, the hardware WLS instance state becomes corrupted, causing
+    * TRANSLATION_FAULT. Drain all iteration scoreboards before starting a
+    * WLS dispatch to ensure no overlap. */
+   if (cs->info.wls_size) {
+      struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+      cs_wait_slots(b, dev->csf.sb.all_iters_mask);
+   }
+
    /* Copy the global TLS pointer to the per-job TSD. */
    if (cs->info.tls_size) {
       cs_move64_to(b, cs_scratch_reg64(b, 0), cmdbuf->state.tls.desc.gpu);
