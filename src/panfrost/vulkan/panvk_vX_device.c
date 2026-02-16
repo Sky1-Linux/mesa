@@ -408,13 +408,13 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
    if (PANVK_DEBUG(TRACE) || PANVK_DEBUG(SYNC) || PANVK_DEBUG(DUMP))
       device->debug.decode_ctx = pandecode_create_context(false);
 
-   /* 32bit address space, with the lower 32MB reserved. We clamp
+   /* Use a wider address space, with the lower 32MB reserved. We clamp
     * things so it matches kmod VA range limitations.
     */
    uint64_t user_va_start = pan_clamp_to_usable_va_range(
       device->kmod.dev, PANVK_VA_RESERVE_BOTTOM);
    uint64_t user_va_end =
-      pan_clamp_to_usable_va_range(device->kmod.dev, 1ull << 32);
+      pan_clamp_to_usable_va_range(device->kmod.dev, 1ull << 40);
    uint32_t vm_flags = PAN_ARCH < 9 ? PAN_KMOD_VM_FLAG_AUTO_VA : 0;
 
    device->kmod.vm =
