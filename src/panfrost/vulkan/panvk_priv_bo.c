@@ -4,6 +4,7 @@
  */
 
 #include <assert.h>
+#include <inttypes.h>
 
 #include "vk_alloc.h"
 #include "vk_log.h"
@@ -70,6 +71,8 @@ panvk_priv_bo_create(struct panvk_device *dev, uint64_t size, uint32_t flags,
 
    ret = pan_kmod_vm_bind(dev->kmod.vm, PAN_KMOD_VM_OP_MODE_IMMEDIATE, &op, 1);
    if (ret) {
+      mesa_loge("PANVK_DIAG: priv_bo VM_BIND FAILED va=0x%"PRIx64" size=0x%"PRIx64" ret=%d",
+                op.va.start, op.va.size, ret);
       result = panvk_error(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY);
       goto err_return_va;
    }

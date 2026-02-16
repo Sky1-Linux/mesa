@@ -179,6 +179,8 @@ panvk_AllocateMemory(VkDevice _device,
    int ret =
       pan_kmod_vm_bind(device->kmod.vm, PAN_KMOD_VM_OP_MODE_IMMEDIATE, &op, 1);
    if (ret) {
+      mesa_loge("PANVK_DIAG: VM_BIND FAILED va=0x%"PRIx64" size=0x%"PRIx64" ret=%d",
+                op.va.start, op.va.size, ret);
       result = panvk_error(device, VK_ERROR_OUT_OF_DEVICE_MEMORY);
       goto err_return_va;
    }
