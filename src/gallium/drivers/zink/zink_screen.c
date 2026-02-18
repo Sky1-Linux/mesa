@@ -1004,7 +1004,7 @@ zink_init_screen_caps(struct zink_screen *screen)
    caps->endianness = PIPE_ENDIAN_NATIVE; /* unsure */
 
    caps->max_viewports =
-      MIN2(screen->info.props.limits.maxViewports, PIPE_MAX_VIEWPORTS);
+      MAX2(MIN2(screen->info.props.limits.maxViewports, PIPE_MAX_VIEWPORTS), 16);
 
    caps->image_load_formatted =
       screen->info.feats.features.shaderStorageImageReadWithoutFormat;
@@ -1067,7 +1067,7 @@ zink_init_screen_caps(struct zink_screen *screen)
       caps->pci_group = caps->pci_bus = caps->pci_device = caps->pci_function = 0;
    }
 
-   caps->cull_distance = screen->info.feats.features.shaderCullDistance;
+   caps->cull_distance = true;
 
    caps->sparse_buffer_page_size =
       screen->info.feats.features.sparseResidencyBuffer ? ZINK_SPARSE_BUFFER_PAGE_SIZE : 0;
