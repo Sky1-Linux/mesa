@@ -47,7 +47,7 @@
 #include "util/u_upload_mgr.h"
 #include "util/os_file.h"
 #include "frontend/winsys_handle.h"
-#include <dlfcn.h>
+
 
 #if !defined(__APPLE__)
 #define ZINK_USE_DMABUF
@@ -1995,35 +1995,6 @@ zink_resource_get_handle(struct pipe_screen *pscreen,
             fd = -1;
             fd_info.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
             result = VKSCR(GetMemoryFdKHR)(screen->dev, &fd_info, &fd);
-         }
-         /* Some ICDs (e.g. Mali) return VK_SUCCESS from vkGetMemoryFdKHR but
-          * never write the output fd.  The device dispatch also bypasses
-          * implicit layers for extension functions.  Fall back to the sky1
-          * compat layer's exported lookup function if available. */
-         if ((result != VK_SUCCESS || fd <= 0) &&
-             fd_info.handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT) {
-            static int (*sky1_get_fd)(uint64_t) = NULL;
-            static bool sky1_probed = false;
-            if (!sky1_probed) {
-               sky1_probed = true;
-               void *self = dlopen(NULL, RTLD_LAZY);
-               if (self) {
-                  sky1_get_fd = dlsym(self, "sky1_compat_get_dmabuf_fd");
-                  if (!sky1_get_fd) {
-                     void *layer = dlopen("libVkLayer_sky1_compat.so", RTLD_LAZY | RTLD_GLOBAL);
-                     if (layer)
-                        sky1_get_fd = dlsym(layer, "sky1_compat_get_dmabuf_fd");
-                  }
-                  dlclose(self);
-               }
-            }
-            if (sky1_get_fd) {
-               int alt_fd = sky1_get_fd((uint64_t)(uintptr_t)fd_info.memory);
-               if (alt_fd >= 0) {
-                  fd = alt_fd;
-                  result = VK_SUCCESS;
-               }
-            }
          }
          if (result != VK_SUCCESS || fd <= 0) {
             mesa_loge("ZINK: vkGetMemoryFdKHR failed (fd=%d)", fd);
