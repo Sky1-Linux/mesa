@@ -122,8 +122,6 @@ _eglAddDRMDevice(drmDevicePtr device)
 {
    _EGLDevice *dev;
 
-   assert(device->available_nodes & ((1 << DRM_NODE_RENDER)));
-
    /* TODO: uncomment this assert, which is a sanity check.
     *
     * assert(device->available_nodes & ((1 << DRM_NODE_PRIMARY)));
@@ -153,19 +151,21 @@ _eglAddDRMDevice(drmDevicePtr device)
 
    dev = dev->Next;
 
+   bool has_render =
+      device->available_nodes & (1 << DRM_NODE_RENDER);
    /* Need to have render node for query to work. */
-   bool supports_info_query =
-      device->available_nodes & (1 << DRM_NODE_RENDER) &&
-      _eglDriver.QueryDeviceInfo;
+   bool supports_info_query = has_render && _eglDriver.QueryDeviceInfo;
 
    if (supports_info_query)
       dev->extensions =
          "EGL_EXT_device_drm EGL_EXT_device_drm_render_node "
          "EGL_EXT_device_query_name EGL_EXT_device_persistent_id";
-   else
+   else if (has_render)
       dev->extensions = "EGL_EXT_device_drm EGL_EXT_device_drm_render_node";
+   else
+      dev->extensions = "EGL_EXT_device_drm";
    dev->EXT_device_drm = EGL_TRUE;
-   dev->EXT_device_drm_render_node = EGL_TRUE;
+   dev->EXT_device_drm_render_node = has_render ? EGL_TRUE : EGL_FALSE;
    if (supports_info_query) {
       dev->EXT_device_query_name = EGL_TRUE;
       dev->EXT_device_persistent_id = EGL_TRUE;
@@ -327,9 +327,11 @@ _eglQueryDeviceStringEXT(_EGLDevice *dev, EGLint name)
 {
 #ifdef HAVE_LIBDRM
    drmDevicePtr device = _eglDeviceDrm(dev);
-   /* Software device does not have render node. */
+   /* Software and display-only devices do not have render nodes. */
    const char *render_node =
-      _eglDeviceSupports(dev, _EGL_DEVICE_SOFTWARE) ?
+      (_eglDeviceSupports(dev, _EGL_DEVICE_SOFTWARE) ||
+       !device ||
+       !(device->available_nodes & (1 << DRM_NODE_RENDER))) ?
       "" : device->nodes[DRM_NODE_RENDER];
 #endif
 
@@ -356,8 +358,8 @@ _eglQueryDeviceStringEXT(_EGLDevice *dev, EGLint name)
        * should be advertised. */
       if (_eglDeviceSupports(dev, _EGL_DEVICE_SOFTWARE))
          return NULL;
-      /* We create EGLDevice's only for render capable devices. */
-      assert(dev->device->available_nodes & (1 << DRM_NODE_RENDER));
+      if (!(dev->device->available_nodes & (1 << DRM_NODE_RENDER)))
+         return NULL;
       return dev->device->nodes[DRM_NODE_RENDER];
 #else
       /* Physical devices are only exposed when libdrm is available. */
@@ -439,10 +441,10 @@ _eglDeviceRefreshList(void)
 
    num_devs = drmGetDevices2(0, devices, ARRAY_SIZE(devices));
    for (int i = 0; i < num_devs; i++) {
-      if (!(devices[i]->available_nodes & (1 << DRM_NODE_RENDER))) {
-         drmFreeDevice(&devices[i]);
-         continue;
-      }
+      /* Include all DRM devices, not just render-capable ones.
+       * Display-only devices (e.g. DPU controllers) need to be in the
+       * list so that Zink (which renders through Vulkan, not DRM) can
+       * find an EGLDevice matching the display GPU fd. */
 
       ret = _eglAddDRMDevice(devices[i]);
 

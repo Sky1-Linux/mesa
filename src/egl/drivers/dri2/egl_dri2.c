@@ -827,8 +827,18 @@ dri2_setup_device(_EGLDisplay *disp, EGLBoolean software)
    } else {
       render_fd = dri_query_compatible_render_only_device_fd(
          dri2_dpy->fd_render_gpu);
-      if (render_fd < 0)
-         return EGL_FALSE;
+      if (render_fd < 0) {
+         /* Zink renders through Vulkan, not DRM, so a render node is not
+          * required for EGLDevice matching.  Use the display GPU fd
+          * directly — _eglFindDevice matches by drmDevice, which works
+          * for any DRM node type (primary or render). */
+         if (dri2_dpy->driver_name &&
+             !strcmp(dri2_dpy->driver_name, "zink")) {
+            render_fd = dri2_dpy->fd_render_gpu;
+         } else {
+            return EGL_FALSE;
+         }
+      }
    }
 
    dev = _eglFindDevice(render_fd, software);

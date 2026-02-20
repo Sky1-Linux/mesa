@@ -597,6 +597,15 @@ get_fd_render_gpu_drm(struct gbm_dri_device *gbm_dri, int fd_display_gpu)
    if (loader_is_device_render_capable(fd_display_gpu))
       return fd_display_gpu;
 
+   /* Zink renders through Vulkan, not DRM ioctls, so it does not need a
+    * render-capable DRM node.  The display fd is sufficient — Zink only
+    * uses it for dumb-buffer allocation (scanout) while all GPU work goes
+    * through the Vulkan ICD.  This allows Zink to work on display-only
+    * KMS devices (e.g. a DPU card) paired with a non-DRM GPU like Mali
+    * mali_kbase which exposes /dev/mali0 instead of a DRM render node. */
+   if (gbm_dri->driver_name && !strcmp(gbm_dri->driver_name, "zink"))
+      return fd_display_gpu;
+
    /* Display-only device, so return a compatible render-only device. */
    return dri_query_compatible_render_only_device_fd(fd_display_gpu);
 }
