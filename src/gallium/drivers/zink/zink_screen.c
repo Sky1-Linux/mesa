@@ -3895,11 +3895,8 @@ zink_drm_create_screen(int fd, const struct pipe_screen_config *config)
 
    ret = zink_internal_create_screen(config, dev_major, dev_minor, 0);
 
-   if (ret) {
+   if (ret)
       ret->drm_fd = os_dupfd_cloexec(fd);
-      fprintf(stderr, "ZINK: zink_drm_create_screen fd=%d drm_fd=%d dev=%ld:%ld\n",
-              fd, ret->drm_fd, (long)dev_major, (long)dev_minor);
-   }
    if (ret && !ret->info.have_KHR_external_memory_fd) {
       debug_printf("ZINK: KHR_external_memory_fd required!\n");
       zink_destroy_screen(&ret->base);
