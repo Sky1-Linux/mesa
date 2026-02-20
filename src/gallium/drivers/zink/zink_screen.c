@@ -3843,11 +3843,29 @@ zink_render_rdev(int fd, int64_t *dev_major, int64_t *dev_minor)
       return -1;
 
    if(!(dev->available_nodes & (1 << DRM_NODE_RENDER))) {
-      /* Display-only device (no render node).  Zink renders through
-       * Vulkan so a render node is not required — return success with
-       * dev_major/minor = -1, which tells zink_internal_create_screen
-       * to select the Vulkan device without DRM device matching. */
+      /* Display-only device (no render node).  Scan for any other DRM
+       * device that provides a render node so Zink can match the Vulkan
+       * device via VK_EXT_physical_device_drm properties. */
       drmFreeDevice(&dev);
+
+      drmDevicePtr *devs = NULL;
+      int num_devs = drmGetDevices2(0, NULL, 0);
+      if (num_devs > 0) {
+         devs = calloc(num_devs, sizeof(drmDevicePtr));
+         if (devs) {
+            num_devs = drmGetDevices2(0, devs, num_devs);
+            for (int i = 0; i < num_devs; i++) {
+               if ((devs[i]->available_nodes & (1 << DRM_NODE_RENDER)) &&
+                   !stat(devs[i]->nodes[DRM_NODE_RENDER], &stx)) {
+                  *dev_major = major(stx.st_rdev);
+                  *dev_minor = minor(stx.st_rdev);
+                  break;
+               }
+            }
+            drmFreeDevices(devs, num_devs);
+            free(devs);
+         }
+      }
       return 0;
    }
 
