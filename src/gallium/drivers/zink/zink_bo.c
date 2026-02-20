@@ -1271,7 +1271,8 @@ zink_bo_get_kms_handle(struct zink_screen *screen, struct zink_bo *bo, int fd, u
       export->gem_handle = *handle;
       export->drm_fd = fd;
    } else {
-      mesa_loge("zink: failed drmPrimeFDToHandle %s", strerror(errno));
+      mesa_loge("zink: failed drmPrimeFDToHandle %s (drm_fd=%d, dmabuf_fd=%d)",
+                strerror(errno), screen->drm_fd, fd);
       FREE(export);
    }
    simple_mtx_unlock(&bo->u.real.export_lock);

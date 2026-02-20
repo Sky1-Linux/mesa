@@ -2425,8 +2425,8 @@ zink_resource_get_dma_buf(struct zink_screen *screen, struct zink_resource *res)
       fd_info.memory = zink_bo_get_mem(res->obj->bo);
       fd_info.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
 
-      int fd;
-      if (VKSCR(GetMemoryFdKHR)(screen->dev, &fd_info, &fd) != VK_SUCCESS)
+      int fd = -1;
+      if (VKSCR(GetMemoryFdKHR)(screen->dev, &fd_info, &fd) != VK_SUCCESS || fd < 0)
          return -1;
 
       return fd;
@@ -3821,6 +3821,7 @@ zink_create_screen(struct sw_winsys *winsys, const struct pipe_screen_config *co
    struct zink_screen *ret = zink_internal_create_screen(config, -1, -1, 0);
    if (ret) {
       ret->drm_fd = -1;
+      fprintf(stderr, "ZINK: zink_create_screen (SOFTWARE PATH) drm_fd=-1\n");
    }
 
    return &ret->base;
@@ -3842,8 +3843,12 @@ zink_render_rdev(int fd, int64_t *dev_major, int64_t *dev_minor)
       return -1;
 
    if(!(dev->available_nodes & (1 << DRM_NODE_RENDER))) {
-      ret = -1;
-      goto free_device;
+      /* Display-only device (no render node).  Zink renders through
+       * Vulkan so a render node is not required — return success with
+       * dev_major/minor = -1, which tells zink_internal_create_screen
+       * to select the Vulkan device without DRM device matching. */
+      drmFreeDevice(&dev);
+      return 0;
    }
 
    if(stat(dev->nodes[DRM_NODE_RENDER], &stx)) {
@@ -3872,8 +3877,11 @@ zink_drm_create_screen(int fd, const struct pipe_screen_config *config)
 
    ret = zink_internal_create_screen(config, dev_major, dev_minor, 0);
 
-   if (ret)
+   if (ret) {
       ret->drm_fd = os_dupfd_cloexec(fd);
+      fprintf(stderr, "ZINK: zink_drm_create_screen fd=%d drm_fd=%d dev=%ld:%ld\n",
+              fd, ret->drm_fd, (long)dev_major, (long)dev_minor);
+   }
    if (ret && !ret->info.have_KHR_external_memory_fd) {
       debug_printf("ZINK: KHR_external_memory_fd required!\n");
       zink_destroy_screen(&ret->base);
