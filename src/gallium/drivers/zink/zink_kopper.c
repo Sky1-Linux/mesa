@@ -705,9 +705,21 @@ zink_kopper_acquire(struct zink_context *ctx, struct zink_resource *res, uint64_
          res->base.b.height0 = ctx->swapchain_size.height;
       }
    } else if (is_swapchain_kill(ret)) {
+      /* If the acquire failed due to device lost, propagate so contexts
+       * can detect the failure instead of silently spinning. */
+      zink_screen_handle_vkresult(zscreen, ret);
       kill_swapchain(ctx, res);
    }
    bool is_kill = is_swapchain_kill(ret);
+   /* After a swapchain kill, callers return early and may never reach a
+    * batch submit or fence wait where check_device_lost() normally runs.
+    * Fire the reset callback here so the compositor knows immediately. */
+   if (is_kill && zscreen->device_lost && !ctx->is_device_lost) {
+      debug_printf("ZINK: device lost detected!\n");
+      if (ctx->reset.reset)
+         ctx->reset.reset(ctx->reset.data, PIPE_GUILTY_CONTEXT_RESET);
+      ctx->is_device_lost = true;
+   }
    zink_batch_usage_set(&cdt->swapchain->batch_uses, ctx->bs);
    return !is_kill;
 }
@@ -791,6 +803,10 @@ kopper_present(void *data, void *gdata, int thread_idx)
    swapchain->last_present = cpi->image;
    if (cpi->indefinite_acquire)
       p_atomic_dec(&swapchain->num_acquires);
+   /* Propagate device lost from present so the screen flag gets set and
+    * contexts can detect the failure via check_device_lost(). Without this
+    * the compositor keeps spinning in its event loop unable to render. */
+   zink_screen_handle_vkresult(screen, error2);
    if (error2 == VK_SUBOPTIMAL_KHR && cdt->swapchain == swapchain)
       cpi->res->obj->new_dt = true;
 
